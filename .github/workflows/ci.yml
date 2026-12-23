@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Syntax check
+        run: python -m py_compile win_toolkit_mcp.py
+
+      - name: MCP smoke test (initialize + tools/list)
+        shell: python
+        run: |
+          import json, subprocess, sys
+          proc = subprocess.Popen(
+              [sys.executable, "-X", "utf8", "win_toolkit_mcp.py"],
+              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+              text=True, encoding="utf-8", errors="replace")
+          def call(mid, method):
+              proc.stdin.write(json.dumps(
+                  {"jsonrpc": "2.0", "id": mid, "method": method, "params": {}}) + "\n")
+              proc.stdin.flush()
+              return json.loads(proc.stdout.readline())
+          init = call(1, "initialize")
+          assert init["result"]["serverInfo"]["name"] == "win-toolkit-mcp", init
+          tools = call(2, "tools/list")
+          count = len(tools["result"]["tools"])
+          assert count == 17, count
+          proc.kill()
+          print(f"smoke test OK: {count} tools")
