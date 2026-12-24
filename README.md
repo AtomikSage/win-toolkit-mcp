@@ -2,6 +2,8 @@
 
 [![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.0.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
 
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/atomiksage/win-toolkit-mcp)
+
 [![CI](https://github.com/AtomikSage/win-toolkit-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/AtomikSage/win-toolkit-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org)
