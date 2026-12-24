@@ -38,7 +38,7 @@ def require_windows():
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "win-toolkit-mcp"
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.2.0"
 
 
 # --------------------------------------------------------------------------- #
@@ -81,6 +81,8 @@ def err_result(text):
 #  tools implementation
 # --------------------------------------------------------------------------- #
 HOSTS = r"C:\Windows\System32\drivers\etc\hosts"
+HOSTS_BACKUP = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "hosts_backup.txt")
 
 
 def tool_read_hosts(args=None):
@@ -511,6 +513,198 @@ def tool_get_folder_size(args):
     return text_result("\n".join(lines))
 
 
+def _file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _snapshot_tree(root, deadline):
+    """relative path -> size for all files, skipping junk dirs."""
+    snap = {}
+    for dp, dns, fns in os.walk(root):
+        if time.monotonic() > deadline:
+            break
+        dns[:] = [d for d in dns if d.lower() not in SKIP_DIRS]
+        for f in fns:
+            fp = os.path.join(dp, f)
+            try:
+                snap[os.path.relpath(fp, root)] = os.path.getsize(fp)
+            except OSError:
+                continue
+    return snap
+
+
+def tool_compare_folders(args):
+    a = args.get("path_a", "")
+    b = args.get("path_b", "")
+    if not os.path.isdir(a):
+        return err_result(f"Папка не найдена: {a}")
+    if not os.path.isdir(b):
+        return err_result(f"Папка не найдена: {b}")
+    limit = int(args.get("limit", 50))
+    use_hash = bool(args.get("hash", False))
+    deadline = time.monotonic() + 60
+    snap_a = _snapshot_tree(a, deadline)
+    snap_b = _snapshot_tree(b, deadline)
+    only_a = sorted(set(snap_a) - set(snap_b))
+    only_b = sorted(set(snap_b) - set(snap_a))
+    common = sorted(set(snap_a) & set(snap_b))
+    differ = []
+    for rel in common:
+        if time.monotonic() > deadline:
+            break
+        if snap_a[rel] != snap_b[rel]:
+            differ.append(rel)
+        elif use_hash:
+            try:
+                ha = _file_sha256(os.path.join(a, rel))
+                hb = _file_sha256(os.path.join(b, rel))
+            except OSError:
+                differ.append(rel + "  (не удалось прочитать)")
+                continue
+            if ha != hb:
+                differ.append(rel)
+    lines = [f"Только в A ({a}): {len(only_a)}",
+             f"Только в B ({b}): {len(only_b)}",
+             f"Различаются: {len(differ)}",
+             f"Одинаковых: {len(common) - len(differ)}"]
+
+    def _show(title, items):
+        if not items:
+            return
+        lines.append("")
+        lines.append(title)
+        for rel in items[:limit]:
+            lines.append("  " + rel)
+        if len(items) > limit:
+            lines.append(f"  ... и ещё {len(items) - limit}")
+
+    _show("--- Только в A:", only_a)
+    _show("--- Только в B:", only_b)
+    _show("--- Различаются:", differ)
+    return text_result("\n".join(lines))
+
+
+_ORGANIZE_CATEGORIES = {
+    "Images": (".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg",
+               ".ico", ".tiff", ".heic"),
+    "Documents": (".pdf", ".doc", ".docx", ".txt", ".md", ".rtf", ".odt",
+                  ".xls", ".xlsx", ".csv", ".ppt", ".pptx"),
+    "Videos": (".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm"),
+    "Music": (".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac"),
+    "Archives": (".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".iso"),
+    "Code": (".py", ".js", ".ts", ".html", ".css", ".json", ".xml", ".yml",
+             ".yaml", ".java", ".c", ".cpp", ".h", ".cs", ".go", ".rs",
+             ".php", ".sql"),
+    "Apps": (".exe", ".msi", ".bat", ".cmd", ".ps1", ".lnk"),
+}
+
+
+def tool_organize_folder(args):
+    folder = args.get("path", "")
+    if not os.path.isdir(folder):
+        return err_result(f"Папка не найдена: {folder}")
+    dry_run = bool(args.get("dry_run", True))
+    ext_to_cat = {}
+    for cat, exts in _ORGANIZE_CATEGORIES.items():
+        for e in exts:
+            ext_to_cat[e] = cat
+    try:
+        entries = list(os.scandir(folder))
+    except OSError as exc:
+        return err_result(str(exc))
+    plan = {}
+    for entry in entries:
+        if not entry.is_file(follow_symlinks=False):
+            continue
+        ext = os.path.splitext(entry.name)[1].lower()
+        plan.setdefault(ext_to_cat.get(ext, "Other"), []).append(entry.name)
+    if not plan:
+        return text_result("Файлов для сортировки нет "
+                           "(папка пуста или содержит только подпапки).")
+    if dry_run:
+        lines = [f"DRY-RUN: план сортировки {folder}:"]
+        for cat in sorted(plan):
+            lines.append(f"  {cat}/ ← {len(plan[cat])} файл(ов)")
+        lines.append("")
+        for cat in sorted(plan):
+            for name in plan[cat][:10]:
+                lines.append(f"  {name} → {cat}/")
+            if len(plan[cat]) > 10:
+                lines.append(f"  ... и ещё {len(plan[cat]) - 10} в {cat}/")
+        lines.append("Файлы не перемещены. "
+                     "Для реальной сортировки вызовите с dry_run=false.")
+        return text_result("\n".join(lines))
+    moved = skipped = 0
+    lines = [f"Сортировка {folder}:"]
+    for cat in sorted(plan):
+        target_dir = os.path.join(folder, cat)
+        os.makedirs(target_dir, exist_ok=True)
+        for name in plan[cat]:
+            src = os.path.join(folder, name)
+            dst = os.path.join(target_dir, name)
+            if os.path.exists(dst):
+                skipped += 1
+                continue
+            try:
+                os.replace(src, dst)
+                moved += 1
+            except OSError:
+                skipped += 1
+        lines.append(f"  {cat}/ ← {len(plan[cat])} файл(ов)")
+    lines.append(f"Итого: перемещено {moved}, "
+                 f"пропущено (занято/уже существует): {skipped}")
+    return text_result("\n".join(lines))
+
+
+def tool_backup_hosts(args):
+    require_windows()
+    target = (args.get("path") or "").strip() or HOSTS_BACKUP
+    try:
+        shutil.copyfile(HOSTS, target)
+    except OSError as exc:
+        return err_result(str(exc))
+    size = os.path.getsize(target)
+    return text_result(
+        f"Резервная копия hosts сохранена: {target} ({size} байт). "
+        f"Восстановить: restore_hosts.")
+
+
+def tool_restore_hosts(args):
+    require_windows()
+    source = (args.get("path") or "").strip() or HOSTS_BACKUP
+    dry_run = bool(args.get("dry_run", True))
+    if not os.path.isfile(source):
+        return err_result(
+            f"Резервная копия не найдена: {source} (сначала backup_hosts)")
+    with open(source, encoding="utf-8", errors="replace") as fh:
+        backup_text = fh.read()
+    try:
+        with open(HOSTS, encoding="utf-8", errors="replace") as fh:
+            current = fh.read()
+    except OSError as exc:
+        return err_result(str(exc))
+    if dry_run:
+        same = ("совпадает с текущим" if backup_text == current
+                else "ОТЛИЧАЕТСЯ от текущего")
+        return text_result(
+            f"DRY-RUN: восстановление hosts из {source}\n"
+            f"Бэкап: {len(backup_text.splitlines())} строк(и), {same}\n"
+            f"Файл не изменён. "
+            f"Для реального восстановления вызовите с dry_run=false.")
+    try:
+        shutil.copyfile(source, HOSTS)
+    except PermissionError:
+        return err_result("Нужны права администратора для записи в hosts")
+    except OSError as exc:
+        return err_result(str(exc))
+    run_hidden(["ipconfig", "/flushdns"])
+    return text_result(f"hosts восстановлен из {source} (DNS-кеш сброшен)")
+
+
 # --------------------------------------------------------------------------- #
 #  tools schema
 # --------------------------------------------------------------------------- #
@@ -573,6 +767,25 @@ TOOLS = [
          "required": ["adapter", "primary"]}},
     {"name": "flush_dns", "description": "Flush the Windows DNS resolver cache (ipconfig /flushdns). Use when sites resolve incorrectly or after manual DNS changes - note that add_hosts, remove_hosts and set_dns already flush automatically. Do NOT use to change DNS settings (use set_dns) or to measure resolver latency (that is test_dns in the net-admin-mcp server). Returns: a confirmation plus the ipconfig output.",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "compare_folders", "description": "Compare two directory trees recursively and report what is missing on each side and which files differ. Files are compared by size; with hash=true same-sized files are additionally SHA-256-verified (slower but exact). Junk folders (.git, node_modules, Windows) are skipped; 60s deadline. Use before syncing folders or after a copy to verify completeness. Do NOT use to find duplicates inside ONE folder (use find_duplicates) or to sync anything - this tool only reports, it never modifies files. Returns: counts plus up to 'limit' (default 50) paths per section: only-in-A, only-in-B, differing; an error when either path is not a folder.",
+     "inputSchema": {"type": "object", "properties": {
+         "path_a": {"type": "string", "description": "first folder, e.g. D:/Photos"},
+         "path_b": {"type": "string", "description": "second folder, e.g. E:/Backup/Photos"},
+         "hash": {"type": "boolean", "description": "also SHA-256-verify same-sized files (default false)"},
+         "limit": {"type": "number", "description": "max paths per section (default 50)"}},
+         "required": ["path_a", "path_b"]}},
+    {"name": "organize_folder", "description": "Sort the files sitting directly inside a folder into categorized subfolders (Images, Documents, Videos, Music, Archives, Code, Apps, Other) by extension. dry_run=true (default) only shows the plan - nothing is moved; call with dry_run=false to actually move. Existing files are never overwritten - conflicts are skipped and reported. Use to clean up a messy Downloads or Desktop folder. Do NOT use for recursive organization (subfolders are left untouched) and note there is no automatic undo - files are moved back manually if needed. Returns: for dry-run - per-category counts plus up to 10 example names each; for the real run - moved and skipped counts per category; an error when the path is not a folder.",
+     "inputSchema": {"type": "object", "properties": {
+         "path": {"type": "string", "description": "folder to organize, e.g. C:/Users/ivan/Downloads"},
+         "dry_run": {"type": "boolean", "description": "true (default) = only show the plan without moving anything"}},
+         "required": ["path"]}},
+    {"name": "backup_hosts", "description": "Save a backup copy of the Windows hosts file. Default target is hosts_backup.txt next to the server script; 'path' overrides it (an existing file at the target is overwritten). Use before experimenting with add_hosts / remove_hosts so you can roll back. Do NOT use for scheduled or versioned backups - this is a one-shot manual copy. Returns: the backup path and byte size; an error when the hosts file cannot be read or the target is not writable. Restore with restore_hosts (dry_run previews first).",
+     "inputSchema": {"type": "object", "properties": {
+         "path": {"type": "string", "description": "target backup file (default hosts_backup.txt next to the server script)"}}}},
+    {"name": "restore_hosts", "description": "Restore the Windows hosts file from a backup created by backup_hosts (or any file given in 'path'), then flush the DNS cache. dry_run=true (default) only reports what would happen - including whether the backup differs from the current hosts file - without changing anything; call with dry_run=false to actually restore. Use to roll back hosts edits. Do NOT use to inspect line-level differences (use read_hosts and compare manually). Requires administrator rights for the real restore. Returns: for dry-run - the preview report; for the real restore - a confirmation with the source path; a clear error when the backup is missing or admin rights are absent.",
+     "inputSchema": {"type": "object", "properties": {
+         "path": {"type": "string", "description": "backup file to restore from (default hosts_backup.txt next to the server script)"},
+         "dry_run": {"type": "boolean", "description": "true (default) = only preview, do not change the file"}}}},
 ]
 
 # MCP annotations: помогают клиенту понять безопасность инструментов
@@ -594,6 +807,10 @@ _ANNOTATIONS = {
     "find_files": {"readOnlyHint": True, "destructiveHint": False},
     "set_dns": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
     "flush_dns": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    "compare_folders": {"readOnlyHint": True, "destructiveHint": False},
+    "organize_folder": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False},
+    "backup_hosts": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    "restore_hosts": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
 }
 
 for _tool in TOOLS:
@@ -618,6 +835,10 @@ HANDLERS = {
     "find_files": tool_find_files,
     "set_dns": tool_set_dns,
     "flush_dns": tool_flush_dns,
+    "compare_folders": tool_compare_folders,
+    "organize_folder": tool_organize_folder,
+    "backup_hosts": tool_backup_hosts,
+    "restore_hosts": tool_restore_hosts,
 }
 
 

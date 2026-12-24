@@ -20,7 +20,7 @@ Part of a family of Windows admin MCP servers:
 
 Works with Claude Desktop, Cursor, and any MCP-compatible client.
 
-## Tools (17)
+## Tools (21)
 
 | Tool | What it does |
 |---|---|
@@ -41,6 +41,10 @@ Works with Claude Desktop, Cursor, and any MCP-compatible client.
 | `set_dns` | set primary/secondary DNS on an adapter by name (admin) |
 | `flush_dns` | flush the Windows DNS resolver cache |
 | `wake_on_lan` | send a Wake-on-LAN magic packet to a MAC address |
+| `compare_folders` | compare two directory trees: only-in-A / only-in-B / differing files (size, optional SHA-256) |
+| `organize_folder` | sort files inside a folder into category subfolders (Images, Documents, ...); `dry_run=true` (default) only shows the plan |
+| `backup_hosts` | save a backup copy of the hosts file (default: hosts_backup.txt next to the script) |
+| `restore_hosts` | restore hosts from a backup + flush DNS; `dry_run=true` (default) previews only (admin for real restore) |
 
 ## Install
 
@@ -60,7 +64,7 @@ Works with Claude Desktop, Cursor, and any MCP-compatible client.
 
 For **Cursor** (`~/.cursor/mcp.json`) the same block goes under `"mcpServers"`.
 
-3. Restart the client. Done — the agent now has 17 Windows toolkit tools.
+3. Restart the client. Done — the agent now has 21 Windows toolkit tools.
 
 ## Examples
 
@@ -88,6 +92,9 @@ Most tools are read-only. The mutating ones:
 - `set_dns` — changes adapter DNS settings; needs admin; changes persist until you set them back (or re-enable DHCP DNS)
 - `flush_dns` — clears the DNS resolver cache; harmless, at worst a few slower first lookups
 - `wake_on_lan` — sends one UDP broadcast packet; can power on a sleeping PC
+- `organize_folder` — **safe by default**: `dry_run=true` only shows the sort plan; pass `dry_run=false` to actually move files into category subfolders (existing files are never overwritten, there is no automatic undo)
+- `backup_hosts` — copies hosts to a backup file; only touches the target you choose
+- `restore_hosts` — **safe by default**: `dry_run=true` only previews; the real restore (`dry_run=false`) overwrites the hosts file and needs admin; pair it with `backup_hosts` first
 
 `get_wifi_passwords` reveals saved Wi-Fi passwords — show results only to the machine owner.
 
@@ -106,7 +113,7 @@ Most tools are read-only. The mutating ones:
 
 Работает с Claude Desktop, Cursor и любым MCP-совместимым клиентом.
 
-## Инструменты (17)
+## Инструменты (21)
 
 | Инструмент | Что делает |
 |---|---|
@@ -127,6 +134,10 @@ Most tools are read-only. The mutating ones:
 | `set_dns` | сменить DNS-серверы на адаптере по имени (админ) |
 | `flush_dns` | сбросить DNS-кеш резолвера Windows |
 | `wake_on_lan` | отправить magic-пакет Wake-on-LAN по MAC-адресу |
+| `compare_folders` | сравнить два дерева папок: только-в-A / только-в-B / различающиеся файлы (размер, опционально SHA-256) |
+| `organize_folder` | рассортировать файлы в папке по категориям (Images, Documents, ...); по умолчанию только план (dry-run) |
+| `backup_hosts` | сохранить резервную копию hosts (по умолчанию hosts_backup.txt рядом со скриптом) |
+| `restore_hosts` | восстановить hosts из бэкапа + сброс DNS-кеша; по умолчанию только превью (для реального — админ) |
 
 ## Установка
 
@@ -146,7 +157,7 @@ Most tools are read-only. The mutating ones:
 
 Для **Cursor** (`~/.cursor/mcp.json`) тот же блок внутри `"mcpServers"`.
 
-3. Перезапустите клиент — у агента появилось 17 инструментов.
+3. Перезапустите клиент — у агента появился 21 инструмент.
 
 ## Примеры запросов
 
@@ -169,6 +180,9 @@ Most tools are read-only. The mutating ones:
 - `set_dns` — меняет DNS на адаптере; нужен админ; действует, пока не вернёте обратно (или DHCP)
 - `flush_dns` — очищает DNS-кеш; безвреден
 - `wake_on_lan` — один UDP broadcast-пакет; может включить спящий ПК
+- `organize_folder` — **по умолчанию безопасен**: `dry_run=true` показывает только план сортировки; `dry_run=false` реально перемещает файлы по подпапкам (существующие файлы не перезаписываются, автоматического отката нет)
+- `backup_hosts` — копирует hosts в файл бэкапа; трогает только выбранную цель
+- `restore_hosts` — **по умолчанию безопасен**: `dry_run=true` показывает превью; реальное восстановление (`dry_run=false`) перезаписывает hosts и требует админа; сначала сделайте `backup_hosts`
 
 `get_wifi_passwords` показывает сохранённые пароли Wi-Fi — выводите только владельцу машины.
 
