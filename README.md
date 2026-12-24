@@ -1,6 +1,6 @@
 # win-toolkit-mcp
 
-[![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.0.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
+[![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.1.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
 [![Win Toolkit MCP server](https://mcprush.com/badge/win-toolkit-mcp/card.svg)](https://mcprush.com/to/win-toolkit-mcp?ref=badge)
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/atomiksage/win-toolkit-mcp)
