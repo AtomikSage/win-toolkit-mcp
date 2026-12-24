@@ -1,6 +1,6 @@
 # win-toolkit-mcp
 
-[![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.2.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
+[![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.3.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/atomiksage/win-toolkit-mcp)
 
@@ -37,7 +37,7 @@ Works with Claude Desktop, Cursor, and any MCP-compatible client.
 | `remove_hosts` | delete hosts entries by hostname; `dry_run=true` (default) previews only |
 | `get_network_info` | adapters, IPv4/IPv6, gateways, DNS servers (ipconfig) |
 | `scan_wifi` | nearby Wi-Fi networks: SSID, signal, channel, band, auth per BSSID |
-| `get_wifi_passwords` | recover saved Wi-Fi passwords from Windows profiles (sensitive!) |
+| `get_wifi_passwords` | recover saved Wi-Fi passwords from Windows profiles; optional `export_path` writes them to a file instead of the chat (sensitive!) |
 | `set_dns` | set primary/secondary DNS on an adapter by name (admin) |
 | `flush_dns` | flush the Windows DNS resolver cache |
 | `wake_on_lan` | send a Wake-on-LAN magic packet to a MAC address |
@@ -130,7 +130,7 @@ Most tools are read-only. The mutating ones:
 | `remove_hosts` | удалить записи по hostname; по умолчанию только превью |
 | `get_network_info` | адаптеры, IPv4/IPv6, шлюзы, DNS-серверы (ipconfig) |
 | `scan_wifi` | Wi-Fi сети рядом: SSID, сигнал, канал, диапазон, защита |
-| `get_wifi_passwords` | восстановить сохранённые пароли Wi-Fi (конфиденциально!) |
+| `get_wifi_passwords` | восстановить сохранённые пароли Wi-Fi; опциональный `export_path` пишет их в файл вместо чата (конфиденциально!) |
 | `set_dns` | сменить DNS-серверы на адаптере по имени (админ) |
 | `flush_dns` | сбросить DNS-кеш резолвера Windows |
 | `wake_on_lan` | отправить magic-пакет Wake-on-LAN по MAC-адресу |

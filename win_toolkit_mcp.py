@@ -38,7 +38,7 @@ def require_windows():
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "win-toolkit-mcp"
-SERVER_VERSION = "1.2.0"
+SERVER_VERSION = "1.3.0"
 
 
 # --------------------------------------------------------------------------- #
@@ -430,7 +430,9 @@ def tool_get_wifi_passwords(args=None):
                 profiles.append(name)
     if not profiles:
         return text_result("Сохранённых Wi-Fi профилей нет")
+    export_path = (args.get("export_path") or "").strip()
     lines = [f"Сохранённые Wi-Fi сети ({len(profiles)}):"]
+    export_rows = []
     for name in profiles:
         out2, _, _ = run_hidden(["netsh", "wlan", "show", "profile", f"name={name}", "key=clear"], timeout=15)
         pwd = "—"
@@ -442,6 +444,19 @@ def tool_get_wifi_passwords(args=None):
             if ll.startswith(("authentication", "проверка подлинности")) and ":" in l2:
                 auth = l2.split(":", 1)[1].strip()
         lines.append(f"  {name} [{auth}]: {pwd}")
+        export_rows.append((name, auth, pwd))
+    if export_path:
+        try:
+            with open(export_path, "w", encoding="utf-8") as fh:
+                fh.write("SSID;Auth;Password\n")
+                for row_name, row_auth, row_pwd in export_rows:
+                    fh.write(f"{row_name};{row_auth};{row_pwd}\n")
+        except OSError as exc:
+            return err_result(f"Не удалось записать файл: {exc}")
+        return text_result(
+            f"Экспортировано {len(export_rows)} профилей в {export_path} "
+            f"(формат: SSID;Auth;Password, UTF-8). "
+            f"Пароли в чат не выводятся — файл храните в безопасном месте.")
     return text_result("\n".join(lines))
 
 
@@ -711,8 +726,9 @@ def tool_restore_hosts(args):
 TOOLS = [
     {"name": "get_disk_health", "description": "Show SMART-style health status of physical drives: name, media type (SSD/HDD), bus, health and operational status, capacity (Get-PhysicalDisk). Use when the user suspects disk problems or asks about drive health. Do NOT use for free space (use get_disk_usage) or per-folder sizes (use get_folder_size). Returns: a table, one row per physical disk; a clear error when the disk query fails (some VMs hide physical disk data).",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "get_wifi_passwords", "description": "Recover saved Wi-Fi network passwords from Windows profiles (netsh wlan show profile ... key=clear). Use when the user forgot their Wi-Fi password. Do NOT use for networks this PC never connected to - Windows only stores profiles of known networks. Sensitive: show results only to the machine owner. Returns: every saved SSID with its auth type and stored password (a dash when none is stored); a 'no saved profiles' message; a clear error when there is no Wi-Fi adapter.",
-     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "get_wifi_passwords", "description": "Recover saved Wi-Fi network passwords from Windows profiles (netsh wlan show profile ... key=clear). Use when the user forgot their Wi-Fi password. Do NOT use for networks this PC never connected to - Windows only stores profiles of known networks. Sensitive: show results only to the machine owner. With export_path the profiles are written to that file (SSID;Auth;Password lines, UTF-8) and passwords are NOT printed in the response - use this to back up or migrate credentials. Returns: every saved SSID with its auth type and stored password (a dash when none is stored), or with export_path a confirmation with the profile count and file path; a 'no saved profiles' message; a clear error when there is no Wi-Fi adapter or the file is not writable.",
+     "inputSchema": {"type": "object", "properties": {
+         "export_path": {"type": "string", "description": "optional file to export profiles to (SSID;Auth;Password per line, UTF-8); when set, passwords are not printed in the response"}}}},
     {"name": "find_large_files", "description": "Find the biggest files in a folder tree: walks recursively (skipping junk folders, 30s deadline) and returns the top files at or above min_size_mb, largest first. Use to hunt what is eating disk space. Do NOT use for per-folder totals (use get_folder_size) or identical content (use find_duplicates). Returns: size plus absolute path per line (top 'limit', default 20); a not-found message when nothing exceeds min_size_mb; an error when the path is not a folder.",
      "inputSchema": {"type": "object", "properties": {
          "path": {"type": "string", "description": "folder to scan, e.g. C:/Users/ivan"},
@@ -791,7 +807,7 @@ TOOLS = [
 # MCP annotations: помогают клиенту понять безопасность инструментов
 _ANNOTATIONS = {
     "get_disk_health": {"readOnlyHint": True, "destructiveHint": False},
-    "get_wifi_passwords": {"readOnlyHint": True, "destructiveHint": False},
+    "get_wifi_passwords": {"readOnlyHint": False, "destructiveHint": False},
     "find_large_files": {"readOnlyHint": True, "destructiveHint": False},
     "get_folder_size": {"readOnlyHint": True, "destructiveHint": False},
     "read_hosts": {"readOnlyHint": True, "destructiveHint": False},
