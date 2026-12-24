@@ -38,7 +38,7 @@ def require_windows():
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "win-toolkit-mcp"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.1.0"
 
 
 # --------------------------------------------------------------------------- #
@@ -515,23 +515,23 @@ def tool_get_folder_size(args):
 #  tools schema
 # --------------------------------------------------------------------------- #
 TOOLS = [
-    {"name": "get_disk_health", "description": "Show SMART-style health status of physical drives: name, media type (SSD/HDD), bus, health and operational status, capacity. Uses Get-PhysicalDisk. Use when the user suspects disk problems or asks about drive health; for free space use get_disk_usage instead. Output: a table, one row per physical disk.",
+    {"name": "get_disk_health", "description": "Show SMART-style health status of physical drives: name, media type (SSD/HDD), bus, health and operational status, capacity (Get-PhysicalDisk). Use when the user suspects disk problems or asks about drive health. Do NOT use for free space (use get_disk_usage) or per-folder sizes (use get_folder_size). Returns: a table, one row per physical disk; a clear error when the disk query fails (some VMs hide physical disk data).",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "get_wifi_passwords", "description": "Recover saved Wi-Fi network passwords from Windows profiles (netsh wlan show profile ... key=clear). Lists every saved SSID with its auth type and stored password. Use when the user forgot their Wi-Fi password. Sensitive: show results only to the machine owner.",
+    {"name": "get_wifi_passwords", "description": "Recover saved Wi-Fi network passwords from Windows profiles (netsh wlan show profile ... key=clear). Use when the user forgot their Wi-Fi password. Do NOT use for networks this PC never connected to - Windows only stores profiles of known networks. Sensitive: show results only to the machine owner. Returns: every saved SSID with its auth type and stored password (a dash when none is stored); a 'no saved profiles' message; a clear error when there is no Wi-Fi adapter.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "find_large_files", "description": "Find the biggest files in a folder tree: walks recursively (skipping junk folders, 30s deadline) and returns the top files at or above min_size_mb, largest first. Use to hunt what is eating disk space; for per-folder totals use get_folder_size, for identical content use find_duplicates. Output: size plus absolute path per line.",
+    {"name": "find_large_files", "description": "Find the biggest files in a folder tree: walks recursively (skipping junk folders, 30s deadline) and returns the top files at or above min_size_mb, largest first. Use to hunt what is eating disk space. Do NOT use for per-folder totals (use get_folder_size) or identical content (use find_duplicates). Returns: size plus absolute path per line (top 'limit', default 20); a not-found message when nothing exceeds min_size_mb; an error when the path is not a folder.",
      "inputSchema": {"type": "object", "properties": {
          "path": {"type": "string", "description": "folder to scan, e.g. C:/Users/ivan"},
          "min_size_mb": {"type": "number", "description": "only files at least this big (default 100 MB)"},
          "limit": {"type": "number", "description": "max files to return (default 20)"}},
          "required": ["path"]}},
-    {"name": "get_folder_size", "description": "Show the total size of every subfolder inside a folder, sorted descending (up to 30 rows, 60s deadline). Use to find which directory consumes disk space, then drill into the biggest one; for individual big files use find_large_files. Output: size plus folder name per line with a grand total.",
+    {"name": "get_folder_size", "description": "Show the total size of every subfolder inside a folder, sorted descending (up to 30 rows, 60s deadline). Use to find which directory consumes disk space, then drill into the biggest one and call again on that subfolder. Do NOT use for individual big files (use find_large_files) or drive-level space (use get_disk_usage). Returns: size plus folder name per line with a grand total of the shown rows; an error when the path is not a folder or access is denied.",
      "inputSchema": {"type": "object", "properties": {
          "path": {"type": "string", "description": "parent folder to measure, e.g. C:/Users/ivan"}},
          "required": ["path"]}},
-    {"name": "read_hosts", "description": "Read the Windows hosts file (C:/Windows/System32/drivers/etc/hosts). Use to inspect DNS overrides or blocked domains.",
+    {"name": "read_hosts", "description": "Read the Windows hosts file (C:/Windows/System32/drivers/etc/hosts). Use to inspect DNS overrides or blocked domains. Do NOT use to modify entries (use add_hosts / remove_hosts) - this tool is strictly read-only. Returns: the raw file content including comments; a clear error when the file cannot be read.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "add_hosts", "description": "Append an ip-to-hostname mapping to the Windows hosts file and flush the DNS cache. Use to block a domain (e.g. 0.0.0.0 example.com) or create a local alias. Requires administrator rights. To undo an entry use remove_hosts.",
+    {"name": "add_hosts", "description": "Append an ip-to-hostname mapping to the Windows hosts file and flush the DNS cache. Use to block a domain (e.g. 0.0.0.0 example.com) or create a local alias. Do NOT use for bulk edits or to remove entries (use remove_hosts) - this only appends a single line per call. Requires administrator rights. Returns: a confirmation line; a clear error when admin rights are missing. To undo an entry use remove_hosts (dry_run previews first).",
      "inputSchema": {"type": "object", "properties": {
          "ip": {"type": "string", "description": "IP address, e.g. 0.0.0.0 to block"}, "hostname": {"type": "string", "description": "domain to map, e.g. ads.example.com"}},
          "required": ["ip", "hostname"]}},
@@ -540,7 +540,7 @@ TOOLS = [
          "hostname": {"type": "string", "description": "exact hostname to remove, e.g. ads.example.com"},
          "dry_run": {"type": "boolean", "description": "true (default) = only show which lines would be deleted, without changing the file"}},
          "required": ["hostname"]}},
-    {"name": "clean_temp", "description": "Clean Windows temp folders (user Temp, C:/Windows/Temp, INetCache). dry_run=true (default) only reports how much space can be freed without deleting anything; run dry_run=false to actually clean. Skips locked files safely.",
+    {"name": "clean_temp", "description": "Clean Windows temp folders (user Temp, C:/Windows/Temp, INetCache). dry_run=true (default) only reports how much space can be freed without deleting anything; call dry_run=false to actually clean. Use when the user asks to free disk space safely. Do NOT use for arbitrary folders - only the three known-safe temp locations are touched. Locked files are skipped, never force-deleted. Returns: for dry-run - the reclaimable MB plus object and skipped counts (with a note when the sizing was partial); for real cleaning - processed and skipped object counts.",
      "inputSchema": {"type": "object", "properties": {
          "dry_run": {"type": "boolean", "description": "true (default) = only report how much space could be freed, without deleting anything"}}}},
     {"name": "find_duplicates", "description": "Find duplicate files in a folder recursively by comparing CONTENT: files above min_size_kb are grouped by size, then hashed with SHA-256. Unlike find_files (search by name), this detects identical content regardless of file names. Returns numbered groups with size and one path per line; a not-found message when there are no duplicates; an error when the path is not a folder.",
@@ -548,18 +548,18 @@ TOOLS = [
          "path": {"type": "string", "description": "folder to scan, e.g. C:/Users/ivan/Downloads"},
          "min_size_kb": {"type": "number", "description": "ignore files smaller than this (default 100 KB)"},
          "limit": {"type": "number", "description": "max duplicate groups to return (default 20)"}}, "required": ["path"]}},
-    {"name": "hash_file", "description": "Compute MD5, SHA-1, SHA-256 or SHA-512 hash of a local file. Use to verify file integrity or compare against a published checksum.",
+    {"name": "hash_file", "description": "Compute MD5, SHA-1, SHA-256 or SHA-512 hash of a local file (default sha256). Use to verify file integrity or compare against a published checksum. Do NOT use for whole folders - hash one file at a time; to compare many files by content use find_duplicates. Returns: 'algorithm(filename) = hex' on one line; a clear error when the file does not exist or the algorithm name is invalid.",
      "inputSchema": {"type": "object", "properties": {
          "path": {"type": "string", "description": "absolute file path"},
          "algorithm": {"type": "string", "enum": ["md5", "sha1", "sha256", "sha512"], "description": "hash algorithm, default sha256"}},
          "required": ["path"]}},
-    {"name": "get_disk_usage", "description": "Show total, free and used space with a usage bar for every drive letter (C:, D:, ...). Use when the user asks about disk space or which disk is full.",
+    {"name": "get_disk_usage", "description": "Show total, free and used space with a usage bar for every drive letter (C:, D:, ...). Use when the user asks about disk space or which disk is full. Do NOT use for drive health (use get_disk_health) or to find what consumes the space (use get_folder_size, then find_large_files). Returns: a table with one row per present drive - total GB, free GB, a 10-char usage bar and percent; empty drives and card readers are skipped.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "get_network_info", "description": "Show network adapters with IPv4/IPv6 addresses, subnet masks, gateways and DNS servers (ipconfig). Use for local network configuration questions; for public IP, ping and port checks use the net-admin-mcp server.",
+    {"name": "get_network_info", "description": "Show network adapters with IPv4/IPv6 addresses, subnet masks, gateways and DNS servers (ipconfig). Use for local network configuration questions and to get adapter names for set_dns. Do NOT use for public IP, ping, port checks or DNS benchmarking - that is the net-admin-mcp server. Returns: the ipconfig sections per adapter, truncated at 6000 chars.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "scan_wifi", "description": "Scan nearby Wi-Fi networks and report SSID, signal strength, channel, band and authentication per BSSID (netsh wlan show networks mode=bssid). Use for wireless environment audits and channel planning; for adapter configuration use get_network_info instead. Requires a Wi-Fi adapter - returns a clear error on desktops without one. Output mirrors the netsh layout, one block per network.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "wake_on_lan", "description": "Send a Wake-on-LAN magic packet to a MAC address to power on a sleeping PC on the network. Optional broadcast address and port (default 9).",
+    {"name": "wake_on_lan", "description": "Send a Wake-on-LAN magic packet to a MAC address to power on a sleeping or powered-off PC on the local network. Use when the user wants to wake a machine remotely; the target must have WoL enabled in BIOS/NIC settings. Do NOT use to wake machines over the internet or without knowing their MAC - the packet is a LAN broadcast. Accepts MAC with colons, dashes or dots; optional broadcast address and port (default 9). Returns: a confirmation with the normalized MAC and target; a clear error when the MAC format is invalid.",
      "inputSchema": {"type": "object", "properties": {
          "mac": {"type": "string", "description": "target MAC, e.g. aa:bb:cc:dd:ee:ff"}, "broadcast": {"type": "string", "description": "broadcast address (default 255.255.255.255)"}, "port": {"type": "number", "description": "UDP port (default 9)"}},
          "required": ["mac"]}},
@@ -567,11 +567,11 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {
          "path": {"type": "string", "description": "folder to search in"}, "pattern": {"type": "string", "description": "wildcard like *.log or report*.docx (default *)"}, "limit": {"type": "number", "description": "max files to return (default 50)"}},
          "required": ["path"]}},
-    {"name": "set_dns", "description": "Set primary (and optional secondary) DNS server on a network adapter by its name from get_network_info, then flush the DNS cache. Requires administrator rights.",
+    {"name": "set_dns", "description": "Set primary (and optional secondary) DNS server on a network adapter by its name from get_network_info, then flush the DNS cache. Use when the user wants to switch to another resolver, e.g. 1.1.1.1 / 1.0.0.1. Do NOT use to inspect current DNS (use get_network_info) or to measure resolver speed (that is test_dns in the net-admin-mcp server). Requires administrator rights. Returns: a confirmation with the adapter and new servers; a clear error when rights are missing or the adapter name is wrong.",
      "inputSchema": {"type": "object", "properties": {
          "adapter": {"type": "string", "description": "adapter name from get_network_info, e.g. Ethernet"}, "primary": {"type": "string", "description": "primary DNS IP, e.g. 1.1.1.1"}, "secondary": {"type": "string", "description": "optional secondary DNS IP, e.g. 1.0.0.1"}},
          "required": ["adapter", "primary"]}},
-    {"name": "flush_dns", "description": "Flush the Windows DNS resolver cache (ipconfig /flushdns). Use after changing hosts entries or DNS servers, or when sites resolve incorrectly; to measure resolver latency first use the net-admin-mcp server (test_dns).",
+    {"name": "flush_dns", "description": "Flush the Windows DNS resolver cache (ipconfig /flushdns). Use when sites resolve incorrectly or after manual DNS changes - note that add_hosts, remove_hosts and set_dns already flush automatically. Do NOT use to change DNS settings (use set_dns) or to measure resolver latency (that is test_dns in the net-admin-mcp server). Returns: a confirmation plus the ipconfig output.",
      "inputSchema": {"type": "object", "properties": {}}},
 ]
 
