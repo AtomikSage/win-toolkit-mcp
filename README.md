@@ -1,6 +1,6 @@
 # win-toolkit-mcp
 
-[![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.3.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
+[![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.4.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/atomiksage/win-toolkit-mcp)
 
@@ -20,7 +20,7 @@ Part of a family of Windows admin MCP servers:
 
 Works with Claude Desktop, Cursor, and any MCP-compatible client.
 
-## Tools (21)
+## Tools (23)
 
 | Tool | What it does |
 |---|---|
@@ -45,6 +45,8 @@ Works with Claude Desktop, Cursor, and any MCP-compatible client.
 | `organize_folder` | sort files inside a folder into category subfolders (Images, Documents, ...); `dry_run=true` (default) only shows the plan |
 | `backup_hosts` | save a backup copy of the hosts file (default: hosts_backup.txt next to the script) |
 | `restore_hosts` | restore hosts from a backup + flush DNS; `dry_run=true` (default) previews only (admin for real restore) |
+| `find_empty_folders` | locate empty directories in a tree (deepest first); `dry_run=true` (default) only lists, `dry_run=false` deletes via os.rmdir (cannot remove non-empty dirs) |
+| `recent_files` | files modified within the last N days (default 7), newest first, with timestamp and size |
 
 ## Install
 
@@ -64,7 +66,7 @@ Works with Claude Desktop, Cursor, and any MCP-compatible client.
 
 For **Cursor** (`~/.cursor/mcp.json`) the same block goes under `"mcpServers"`.
 
-3. Restart the client. Done — the agent now has 21 Windows toolkit tools.
+3. Restart the client. Done — the agent now has 23 Windows toolkit tools.
 
 ## Examples
 
@@ -95,6 +97,7 @@ Most tools are read-only. The mutating ones:
 - `organize_folder` — **safe by default**: `dry_run=true` only shows the sort plan; pass `dry_run=false` to actually move files into category subfolders (existing files are never overwritten, there is no automatic undo)
 - `backup_hosts` — copies hosts to a backup file; only touches the target you choose
 - `restore_hosts` — **safe by default**: `dry_run=true` only previews; the real restore (`dry_run=false`) overwrites the hosts file and needs admin; pair it with `backup_hosts` first
+- `find_empty_folders` — **safe by default**: `dry_run=true` only lists empty directories; the real run (`dry_run=false`) deletes them via os.rmdir, which physically cannot remove a non-empty directory
 
 `get_wifi_passwords` reveals saved Wi-Fi passwords — show results only to the machine owner.
 
@@ -113,7 +116,7 @@ Most tools are read-only. The mutating ones:
 
 Работает с Claude Desktop, Cursor и любым MCP-совместимым клиентом.
 
-## Инструменты (21)
+## Инструменты (23)
 
 | Инструмент | Что делает |
 |---|---|
@@ -138,6 +141,8 @@ Most tools are read-only. The mutating ones:
 | `organize_folder` | рассортировать файлы в папке по категориям (Images, Documents, ...); по умолчанию только план (dry-run) |
 | `backup_hosts` | сохранить резервную копию hosts (по умолчанию hosts_backup.txt рядом со скриптом) |
 | `restore_hosts` | восстановить hosts из бэкапа + сброс DNS-кеша; по умолчанию только превью (для реального — админ) |
+| `find_empty_folders` | найти пустые папки в дереве (сначала самые глубокие); по умолчанию только список, `dry_run=false` удаляет через os.rmdir (непустые физически не трогает) |
+| `recent_files` | файлы, изменённые за последние N дней (по умолчанию 7), новейшие сверху, с датой и размером |
 
 ## Установка
 
@@ -157,7 +162,7 @@ Most tools are read-only. The mutating ones:
 
 Для **Cursor** (`~/.cursor/mcp.json`) тот же блок внутри `"mcpServers"`.
 
-3. Перезапустите клиент — у агента появился 21 инструмент.
+3. Перезапустите клиент — у агента появилось 23 инструмента.
 
 ## Примеры запросов
 
@@ -183,6 +188,7 @@ Most tools are read-only. The mutating ones:
 - `organize_folder` — **по умолчанию безопасен**: `dry_run=true` показывает только план сортировки; `dry_run=false` реально перемещает файлы по подпапкам (существующие файлы не перезаписываются, автоматического отката нет)
 - `backup_hosts` — копирует hosts в файл бэкапа; трогает только выбранную цель
 - `restore_hosts` — **по умолчанию безопасен**: `dry_run=true` показывает превью; реальное восстановление (`dry_run=false`) перезаписывает hosts и требует админа; сначала сделайте `backup_hosts`
+- `find_empty_folders` — **по умолчанию безопасен**: `dry_run=true` только показывает пустые папки; реальный запуск (`dry_run=false`) удаляет их через os.rmdir, который физически не может удалить непустую папку
 
 `get_wifi_passwords` показывает сохранённые пароли Wi-Fi — выводите только владельцу машины.
 

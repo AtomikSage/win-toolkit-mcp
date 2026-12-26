@@ -2,7 +2,8 @@
 """
 win-toolkit-mcp — MCP server for Windows files, disks, hosts and network diagnostics.
 Disk usage and health, folder sizes, file search/duplicates/hashes, temp cleanup,
-hosts file management, Wi-Fi scan/passwords, DNS control, Wake-on-LAN —
+hosts file management, Wi-Fi scan/passwords, DNS control, Wake-on-LAN,
+empty-folder cleanup and recent-file audit —
 all via JSON-RPC 2.0 over stdio (protocol 2024-11-05).
 Single file, standard library only. No dependencies. Windows only.
 
@@ -38,7 +39,7 @@ def require_windows():
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "win-toolkit-mcp"
-SERVER_VERSION = "1.3.0"
+SERVER_VERSION = "1.4.0"
 
 
 # --------------------------------------------------------------------------- #
@@ -720,6 +721,93 @@ def tool_restore_hosts(args):
     return text_result(f"hosts восстановлен из {source} (DNS-кеш сброшен)")
 
 
+def tool_find_empty_folders(args):
+    folder = args.get("path", "")
+    if not os.path.isdir(folder):
+        return err_result(f"Папка не найдена: {folder}")
+    dry_run = bool(args.get("dry_run", True))
+    limit = int(args.get("limit", 100))
+    empty = []
+    deadline = time.time() + 30
+    # снизу вверх: сначала самые глубокие каталоги
+    for root, dirs, files in os.walk(folder, topdown=False):
+        dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+        if time.time() > deadline:
+            break
+        if not dirs and not files:
+            empty.append(root)
+    empty.sort()
+    if not empty:
+        return text_result(f"Пустых папок не найдено: {folder}")
+    shown = empty[:limit]
+    header = (f"Найдено пустых папок: {len(empty)}"
+              + (f" (показаны первые {limit})" if len(empty) > limit else ""))
+    if dry_run:
+        return text_result(
+            header + ":\n" + "\n".join(shown) +
+            "\n\nDRY-RUN: ничего не удалено. "
+            "Для удаления вызовите с dry_run=false "
+            "(удаляются только реально пустые папки, os.rmdir).")
+    deleted, failed = 0, 0
+    for path in empty:
+        try:
+            os.rmdir(path)  # удалит только действительно пустую папку
+            deleted += 1
+        except OSError:
+            failed += 1
+    result = f"Удалено пустых папок: {deleted}"
+    if failed:
+        result += f", пропущено (не пустые/нет доступа): {failed}"
+    result += ("\nЗаметьте: родительские папки, ставшие пустыми после "
+               "удаления, будут найдены при повторном запуске.")
+    return text_result(result)
+
+
+def tool_recent_files(args):
+    folder = args.get("path", "")
+    if not os.path.isdir(folder):
+        return err_result(f"Папка не найдена: {folder}")
+    days = float(args.get("days", 7))
+    if days <= 0:
+        return err_result("days должен быть больше 0")
+    limit = int(args.get("limit", 50))
+    cutoff = time.time() - days * 86400
+    found = []
+    deadline = time.time() + 30
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+        if time.time() > deadline:
+            break
+        for f in files:
+            fp = os.path.join(root, f)
+            try:
+                st = os.stat(fp)
+            except OSError:
+                continue
+            if st.st_mtime >= cutoff:
+                found.append((st.st_mtime, st.st_size, fp))
+    if not found:
+        return text_result(
+            f"Файлов, изменённых за последние {days:g} дн., не найдено: {folder}")
+    found.sort(reverse=True)
+    lines = [f"Изменены за последние {days:g} дн.: {len(found)} файлов"
+             + (f" (показаны новейшие {limit})" if len(found) > limit else "")]
+    for mtime, size, fp in found[:limit]:
+        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(mtime))
+        lines.append(f"{stamp}  {_fmt_size(size):>10}  {fp}")
+    return text_result("\n".join(lines))
+
+
+def _fmt_size(n):
+    if n < 1024:
+        return f"{n} B"
+    if n < 1024 ** 2:
+        return f"{n / 1024:.1f} KB"
+    if n < 1024 ** 3:
+        return f"{n / 1024 ** 2:.1f} MB"
+    return f"{n / 1024 ** 3:.2f} GB"
+
+
 # --------------------------------------------------------------------------- #
 #  tools schema
 # --------------------------------------------------------------------------- #
@@ -802,6 +890,18 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {
          "path": {"type": "string", "description": "backup file to restore from (default hosts_backup.txt next to the server script)"},
          "dry_run": {"type": "boolean", "description": "true (default) = only preview, do not change the file"}}}},
+    {"name": "find_empty_folders", "description": "Locate empty directories inside a folder tree: walks bottom-up (deepest first), skipping junk folders (.git, node_modules, Windows), with a 30s deadline. dry_run=true (default) only LISTS what was found; call with dry_run=false to delete the empty folders - deletion uses os.rmdir, which physically cannot remove a non-empty directory, so it is safe by construction. Use before/after cleanups to spot leftover skeleton directories. Do NOT use for finding empty FILES (0 bytes) - use find_files and sort by size; note that folders containing only empty subfolders are reported after the inner ones are removed, so run again to catch parents that just became empty. Returns: the count plus up to 'limit' (default 100) absolute paths, then for the real run the deleted/skipped counts; a not-found message when there are no empty folders; an error when the path is not a folder.",
+     "inputSchema": {"type": "object", "properties": {
+         "path": {"type": "string", "description": "folder to scan, e.g. D:/Projects"},
+         "dry_run": {"type": "boolean", "description": "true (default) = only list empty folders without deleting anything"},
+         "limit": {"type": "number", "description": "max folders to list (default 100)"}},
+         "required": ["path"]}},
+    {"name": "recent_files", "description": "List files modified within the last N days (default 7) inside a folder tree, newest first, with modification timestamp and size per line. Skips junk folders (.git, node_modules, Windows), 30s deadline. Use to recall what changed recently in a project, find a file you just edited or audit unexpected modifications. Do NOT use for files created long ago (use find_files by name pattern) or for content comparison (use compare_folders). Returns: a header with the total count plus up to 'limit' (default 50) lines 'YYYY-MM-DD HH:MM  size  path'; a not-found message when nothing changed within the window; an error when the path is not a folder.",
+     "inputSchema": {"type": "object", "properties": {
+         "path": {"type": "string", "description": "folder to scan, e.g. C:/Users/ivan/Documents"},
+         "days": {"type": "number", "description": "look back this many days (default 7)"},
+         "limit": {"type": "number", "description": "max files to return (default 50)"}},
+         "required": ["path"]}},
 ]
 
 # MCP annotations: помогают клиенту понять безопасность инструментов
@@ -827,6 +927,8 @@ _ANNOTATIONS = {
     "organize_folder": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False},
     "backup_hosts": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
     "restore_hosts": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
+    "find_empty_folders": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
+    "recent_files": {"readOnlyHint": True, "destructiveHint": False},
 }
 
 for _tool in TOOLS:
@@ -855,6 +957,8 @@ HANDLERS = {
     "organize_folder": tool_organize_folder,
     "backup_hosts": tool_backup_hosts,
     "restore_hosts": tool_restore_hosts,
+    "find_empty_folders": tool_find_empty_folders,
+    "recent_files": tool_recent_files,
 }
 
 
