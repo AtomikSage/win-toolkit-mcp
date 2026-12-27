@@ -1,6 +1,6 @@
 # win-toolkit-mcp
 
-[![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.4.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
+[![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.5.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/atomiksage/win-toolkit-mcp)
 
@@ -20,7 +20,7 @@ Part of a family of Windows admin MCP servers:
 
 Works with Claude Desktop, Cursor, and any MCP-compatible client.
 
-## Tools (23)
+## Tools (25)
 
 | Tool | What it does |
 |---|---|
@@ -47,6 +47,8 @@ Works with Claude Desktop, Cursor, and any MCP-compatible client.
 | `restore_hosts` | restore hosts from a backup + flush DNS; `dry_run=true` (default) previews only (admin for real restore) |
 | `find_empty_folders` | locate empty directories in a tree (deepest first); `dry_run=true` (default) only lists, `dry_run=false` deletes via os.rmdir (cannot remove non-empty dirs) |
 | `recent_files` | files modified within the last N days (default 7), newest first, with timestamp and size |
+| `batch_rename` | rename files inside a folder by template (`{name}`/`{ext}`/`{n}`) with a wildcard filter; `dry_run=true` (default) only shows the plan, collisions/duplicates are skipped with reasons |
+| `empty_recycle_bin` | Recycle Bin size and item count (SHQueryRecycleBin); `dry_run=true` (default) only reports, `dry_run=false` empties it silently |
 
 ## Install
 
@@ -66,7 +68,7 @@ Works with Claude Desktop, Cursor, and any MCP-compatible client.
 
 For **Cursor** (`~/.cursor/mcp.json`) the same block goes under `"mcpServers"`.
 
-3. Restart the client. Done — the agent now has 23 Windows toolkit tools.
+3. Restart the client. Done — the agent now has 25 Windows toolkit tools.
 
 ## Examples
 
@@ -98,6 +100,8 @@ Most tools are read-only. The mutating ones:
 - `backup_hosts` — copies hosts to a backup file; only touches the target you choose
 - `restore_hosts` — **safe by default**: `dry_run=true` only previews; the real restore (`dry_run=false`) overwrites the hosts file and needs admin; pair it with `backup_hosts` first
 - `find_empty_folders` — **safe by default**: `dry_run=true` only lists empty directories; the real run (`dry_run=false`) deletes them via os.rmdir, which physically cannot remove a non-empty directory
+- `batch_rename` — **safe by default**: `dry_run=true` only shows the rename plan; `dry_run=false` renames files (existing files are never overwritten, collisions and invalid names are skipped with reasons)
+- `empty_recycle_bin` — **safe by default**: `dry_run=true` only reports bin size and item count; `dry_run=false` empties the Recycle Bin for good (there is no undo)
 
 `get_wifi_passwords` reveals saved Wi-Fi passwords — show results only to the machine owner.
 
@@ -116,7 +120,7 @@ Most tools are read-only. The mutating ones:
 
 Работает с Claude Desktop, Cursor и любым MCP-совместимым клиентом.
 
-## Инструменты (23)
+## Инструменты (25)
 
 | Инструмент | Что делает |
 |---|---|
@@ -143,6 +147,8 @@ Most tools are read-only. The mutating ones:
 | `restore_hosts` | восстановить hosts из бэкапа + сброс DNS-кеша; по умолчанию только превью (для реального — админ) |
 | `find_empty_folders` | найти пустые папки в дереве (сначала самые глубокие); по умолчанию только список, `dry_run=false` удаляет через os.rmdir (непустые физически не трогает) |
 | `recent_files` | файлы, изменённые за последние N дней (по умолчанию 7), новейшие сверху, с датой и размером |
+| `batch_rename` | массовое переименование файлов в папке по шаблону (`{name}`/`{ext}`/`{n}`) с фильтром-шаблоном; по умолчанию только план, коллизии и дубли пропускаются с причинами |
+| `empty_recycle_bin` | размер и число объектов в Корзине (SHQueryRecycleBin); по умолчанию только отчёт, `dry_run=false` очищает её без диалогов |
 
 ## Установка
 
@@ -162,7 +168,7 @@ Most tools are read-only. The mutating ones:
 
 Для **Cursor** (`~/.cursor/mcp.json`) тот же блок внутри `"mcpServers"`.
 
-3. Перезапустите клиент — у агента появилось 23 инструмента.
+3. Перезапустите клиент — у агента появилось 25 инструментов.
 
 ## Примеры запросов
 
@@ -189,6 +195,8 @@ Most tools are read-only. The mutating ones:
 - `backup_hosts` — копирует hosts в файл бэкапа; трогает только выбранную цель
 - `restore_hosts` — **по умолчанию безопасен**: `dry_run=true` показывает превью; реальное восстановление (`dry_run=false`) перезаписывает hosts и требует админа; сначала сделайте `backup_hosts`
 - `find_empty_folders` — **по умолчанию безопасен**: `dry_run=true` только показывает пустые папки; реальный запуск (`dry_run=false`) удаляет их через os.rmdir, который физически не может удалить непустую папку
+- `batch_rename` — **по умолчанию безопасен**: `dry_run=true` показывает только план переименования; `dry_run=false` реально переименовывает (существующие файлы не перезаписываются, коллизии и недопустимые имена пропускаются с причинами)
+- `empty_recycle_bin` — **по умолчанию безопасен**: `dry_run=true` только сообщает размер и число объектов; `dry_run=false` очищает Корзину навсегда (отката нет)
 
 `get_wifi_passwords` показывает сохранённые пароли Wi-Fi — выводите только владельцу машины.
 

@@ -3,7 +3,7 @@
 win-toolkit-mcp — MCP server for Windows files, disks, hosts and network diagnostics.
 Disk usage and health, folder sizes, file search/duplicates/hashes, temp cleanup,
 hosts file management, Wi-Fi scan/passwords, DNS control, Wake-on-LAN,
-empty-folder cleanup and recent-file audit —
+empty-folder cleanup, recent-file audit, batch rename and Recycle Bin control —
 all via JSON-RPC 2.0 over stdio (protocol 2024-11-05).
 Single file, standard library only. No dependencies. Windows only.
 
@@ -39,7 +39,7 @@ def require_windows():
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "win-toolkit-mcp"
-SERVER_VERSION = "1.4.0"
+SERVER_VERSION = "1.5.0"
 
 
 # --------------------------------------------------------------------------- #
@@ -808,6 +808,108 @@ def _fmt_size(n):
     return f"{n / 1024 ** 3:.2f} GB"
 
 
+def tool_batch_rename(args):
+    folder = args.get("path", "")
+    if not os.path.isdir(folder):
+        return err_result(f"Папка не найдена: {folder}")
+    pattern = (args.get("pattern") or "*").lower()
+    template = (args.get("template") or "").strip()
+    if not template:
+        return err_result(
+            "Нужен template, например {name}_old{ext} или img_{n}{ext}")
+    dry_run = bool(args.get("dry_run", True))
+    import fnmatch
+    plan = []
+    n = 0
+    for f in sorted(os.listdir(folder)):
+        fp = os.path.join(folder, f)
+        if not os.path.isfile(fp):
+            continue
+        if not fnmatch.fnmatch(f.lower(), pattern):
+            continue
+        stem, ext = os.path.splitext(f)
+        n += 1
+        new_name = (template.replace("{name}", stem)
+                    .replace("{ext}", ext).replace("{n}", str(n)))
+        if new_name and new_name != f:
+            plan.append((fp, os.path.join(folder, new_name), f, new_name))
+    if not plan:
+        return text_result(
+            f"Файлов по шаблону «{pattern}» не найдено или имена не меняются.")
+    seen = set()
+    final, skipped = [], []
+    for src, dst, old, new in plan:
+        if any(ch in new for ch in '<>:"/\\|?*'):
+            skipped.append(f"{new}: недопустимые символы в имени")
+        elif new.lower() in seen:
+            skipped.append(f"{new}: дублирующееся целевое имя")
+        elif os.path.exists(dst):
+            skipped.append(f"{new}: файл уже существует")
+        else:
+            seen.add(new.lower())
+            final.append((src, dst, old, new))
+    shown = final[:50]
+    lines = [f"Переименовать: {len(final)} из {len(plan)} "
+             f"(шаблон «{pattern}», пропущено: {len(skipped)})"]
+    lines += [f"{old} -> {new}" for _, _, old, new in shown]
+    if len(final) > 50:
+        lines.append(f"... и ещё {len(final) - 50}")
+    for s in skipped[:10]:
+        lines.append(f"ПРОПУСК: {s}")
+    if dry_run:
+        lines.append("\nDRY-RUN: ничего не переименовано. "
+                     "Для реального переименования вызовите с dry_run=false.")
+        return text_result("\n".join(lines))
+    renamed, failed = 0, 0
+    for src, dst, old, new in final:
+        try:
+            os.rename(src, dst)
+            renamed += 1
+        except OSError:
+            failed += 1
+    result = f"Переименовано: {renamed}"
+    if failed:
+        result += f", ошибок: {failed}"
+    if skipped:
+        result += f", пропущено: {len(skipped)}"
+        result += "\n" + "\n".join(f"ПРОПУСК: {s}" for s in skipped[:10])
+    return text_result(result)
+
+
+def tool_empty_recycle_bin(args):
+    require_windows()
+    import ctypes
+
+    class SHQUERYRBINFO(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_ulong),
+                    ("i64Size", ctypes.c_longlong),
+                    ("i64NumItems", ctypes.c_longlong)]
+
+    info = SHQUERYRBINFO()
+    info.cbSize = ctypes.sizeof(info)
+    shell32 = ctypes.windll.shell32
+    hr = shell32.SHQueryRecycleBinW(None, ctypes.byref(info))
+    if hr != 0:
+        return err_result(
+            f"SHQueryRecycleBin вернул ошибку 0x{hr & 0xFFFFFFFF:08X}")
+    size_txt = _fmt_size(info.i64Size)
+    if info.i64NumItems == 0:
+        return text_result("Корзина пуста.")
+    dry_run = bool(args.get("dry_run", True))
+    if dry_run:
+        return text_result(
+            f"DRY-RUN: в корзине {info.i64NumItems} объектов, {size_txt}.\n"
+            f"Ничего не удалено. Для очистки вызовите с dry_run=false.")
+    # SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND
+    hr = shell32.SHEmptyRecycleBinW(None, None, 0x0007)
+    if hr != 0:
+        return err_result(
+            f"SHEmptyRecycleBin вернул ошибку 0x{hr & 0xFFFFFFFF:08X}")
+    return text_result(
+        f"Корзина очищена: удалено {info.i64NumItems} объектов, "
+        f"освобождено {size_txt}.")
+
+
 # --------------------------------------------------------------------------- #
 #  tools schema
 # --------------------------------------------------------------------------- #
@@ -902,6 +1004,16 @@ TOOLS = [
          "days": {"type": "number", "description": "look back this many days (default 7)"},
          "limit": {"type": "number", "description": "max files to return (default 50)"}},
          "required": ["path"]}},
+    {"name": "batch_rename", "description": "Rename files sitting directly inside a folder (not recursive) by applying a template: placeholders {name} = original stem, {ext} = original extension with dot, {n} = 1-based counter in alphabetical order. 'pattern' filters which files match (wildcard like *.jpg, default *). dry_run=true (default) only shows the rename plan; call with dry_run=false to actually rename. Existing files are never overwritten - collisions, duplicate target names and invalid characters are skipped and reported. Use to normalize photo/export/report names in bulk. Do NOT use for moving files into category folders (use organize_folder) or for recursive renames. Returns: planned 'old -> new' lines (up to 50) with skip reasons, then for the real run the renamed/failed/skipped counts; an error when the path is not a folder or template is missing.",
+     "inputSchema": {"type": "object", "properties": {
+         "path": {"type": "string", "description": "folder with the files, e.g. D:/Photos/2026"},
+         "pattern": {"type": "string", "description": "wildcard filter, e.g. *.jpg (default *)"},
+         "template": {"type": "string", "description": "new name template with {name}, {ext}, {n} placeholders, e.g. vacation_{n}{ext}"},
+         "dry_run": {"type": "boolean", "description": "true (default) = only show the plan without renaming"}},
+         "required": ["path", "template"]}},
+    {"name": "empty_recycle_bin", "description": "Report what the Windows Recycle Bin holds (total size and item count across all drives, via SHQueryRecycleBin) and optionally empty it. dry_run=true (default) only reports; call with dry_run=false to empty the bin silently (SHEmptyRecycleBin with no confirmation UI). Use when the user wants to reclaim disk space held by deleted files. Do NOT use to delete specific files - the bin is all-or-nothing, and once emptied the contents are gone for good. Returns: for dry-run - the object count and total size with a dry-run note; for the real run - the emptied counts; 'Корзина пуста' when there is nothing to do. Windows only.",
+     "inputSchema": {"type": "object", "properties": {
+         "dry_run": {"type": "boolean", "description": "true (default) = only report bin size and count without emptying"}}}},
 ]
 
 # MCP annotations: помогают клиенту понять безопасность инструментов
@@ -929,6 +1041,8 @@ _ANNOTATIONS = {
     "restore_hosts": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
     "find_empty_folders": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
     "recent_files": {"readOnlyHint": True, "destructiveHint": False},
+    "batch_rename": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False},
+    "empty_recycle_bin": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
 }
 
 for _tool in TOOLS:
@@ -959,6 +1073,8 @@ HANDLERS = {
     "restore_hosts": tool_restore_hosts,
     "find_empty_folders": tool_find_empty_folders,
     "recent_files": tool_recent_files,
+    "batch_rename": tool_batch_rename,
+    "empty_recycle_bin": tool_empty_recycle_bin,
 }
 
 
