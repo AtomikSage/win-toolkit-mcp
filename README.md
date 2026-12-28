@@ -8,6 +8,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)](https://github.com/AtomikSage/win-toolkit-mcp)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-atomiksage-win-toolkit-mcp-a3a1d579/badge.svg)](https://www.tensorblock.co/mcp/servers/github-atomiksage-win-toolkit-mcp-a3a1d579)
+
 
 **MCP server for Windows files, disks, hosts file and network diagnostics.** Disk usage and SMART-style health, folder sizes, file search / duplicates / hashes, temp cleanup, hosts file management, Wi-Fi scanning and saved passwords, DNS control, Wake-on-LAN — all through the Model Context Protocol. Single Python file, **zero dependencies**, standard library only. **Windows only.**
 
