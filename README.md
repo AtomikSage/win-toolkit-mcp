@@ -1,5 +1,7 @@
 # win-toolkit-mcp
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-atomiksage-win-toolkit-mcp-a3a1d579/badge.svg)](https://www.tensorblock.co/mcp/servers/github-atomiksage-win-toolkit-mcp-a3a1d579)
+
 [![win-toolkit-mcp MCP server - quality and maintenance score on Glama](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp/badges/card.svg?v=1.5.0)](https://glama.ai/mcp/servers/AtomikSage/win-toolkit-mcp)
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/atomiksage/win-toolkit-mcp)
